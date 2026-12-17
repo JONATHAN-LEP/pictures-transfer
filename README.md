@@ -88,6 +88,65 @@ demandera d'autoriser le Terminal à contrôler Photos au premier essai.
 | `--report chemin.csv` | chemin personnalisé du rapport |
 | `--password` | évite la demande interactive (préférez `PIWIGO_PASSWORD`) |
 
+## Depuis l'iPhone : Raccourci iOS
+
+Le script ci-dessus exige un Mac. Sur iPhone, l'option « suppression après
+envoi » de l'app Piwigo existe, mais si sa sélection ne te convient pas, tu
+peux construire un **Raccourci** (app Shortcuts) qui fait un cycle précis :
+tu choisis exactement les photos, il les envoie à Piwigo, et il ne supprime
+**que** celles dont le serveur a confirmé l'enregistrement.
+
+### Préparation
+
+- L'**identifiant numérique de l'album** de destination : ouvre l'album sur le
+  site Piwigo, l'id est dans l'URL (`index.php?/category/12` → `12`).
+- Un compte **administrateur** Piwigo (`pwg.images.addSimple` est réservé aux
+  admins).
+
+### Construction du raccourci (noms des actions en français / anglais)
+
+1. `Sélectionner des photos` / *Select Photos* — active « Sélectionner
+   plusieurs ».
+2. `Répéter avec chaque` / *Repeat with Each* sur les photos.
+3. Avant la boucle, une action `Obtenir le contenu de l'URL` / *Get Contents of
+   URL* de connexion :
+   - URL : `https://raspberry/piwigo/ws.php?format=json`
+   - Méthode : `POST`, Corps : `Formulaire`
+   - `method` = `pwg.session.login`, `username` et `password` Piwigo
+   - connecte le raccourci via un cookie de session ; mets le mot de passe
+     dans le raccourci ou demande-le avec `Demander une saisie`.
+4. Dans la boucle, `Obtenir le contenu de l'URL` d'envoi :
+   - même URL, méthode `POST`, Corps : `Formulaire`
+   - `method` = `pwg.images.addSimple`
+   - `category` = l'id d'album préparé plus haut
+   - un champ de type **Fichier** nommé `image` = l'élément répété
+     (n'ajoute aucune action de conversion/redimensionnement : le fichier
+     original est envoyé tel quel)
+5. Toujours dans la boucle :
+   - `Obtenir la valeur du dictionnaire` sur le résultat, clé `stat`
+   - `Si` `stat` `est` `ok` → `Ajouter l'élément répété à` la variable
+     `À supprimer`
+   - `Sinon` → `Afficher une notification` avec le nom de la photo : elle
+     n'est **pas** supprimée, tu la reverras au prochain passage.
+6. Après la boucle : `Compter` les éléments de `À supprimer`, puis
+   `Supprimer les photos` / *Delete Photos* sur cette variable. iOS demande
+   une confirmation avant la suppression ; les photos partent dans
+   « Supprimés récemment » (~30 jours).
+
+### Points d'attention
+
+- **Le cookie de session n'existe que pendant l'exécution du raccourci** :
+  l'appel de connexion (étape 3) et la boucle doivent rester dans le même
+  raccourci.
+- **Teste d'abord avec 2-3 photos** et vérifie côté Piwigo (fichier complet,
+  ouvrable, bonnes dimensions) avant d'envoyer un gros lot.
+- Les contraintes iCloud sont les mêmes que sur Mac : la suppression retire la
+  photo d'iCloud et de tous tes appareils, et « Supprimés récemment » compte
+  toujours dans le stockage iCloud.
+- Les versions récentes de Piwigo (2025) proposent des **clés d'API** dans le
+  profil utilisateur : si tu en crées une, ajoute l'en-tête `X-PIWIGO-API` à
+  chaque appel et tu peux supprimer l'étape de connexion.
+
 ## Résolution de problèmes
 
 - `Erreur Piwigo 403` sur `pwg.images.exist` : le compte utilisé n'est pas
